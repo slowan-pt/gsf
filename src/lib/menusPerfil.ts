@@ -83,8 +83,9 @@ export function menuPermitido(menu: ShortcutDef, perfil: string | null, pode: Re
 }
 
 export function menuVisivel(menu: ShortcutDef, perfil: string | null, permissoes: ReadonlySet<Permissao>, ocultos: MenusOcultos) {
+  const perfilDosMenus = perfil === 'responsavel' ? 'usuario_pais' : perfil;
   return menuPermitido(menu, perfil, permissoes)
-    && (menuFixo(menu, perfil) || !(perfil && ocultos[perfil]?.includes(menu.id)));
+    && (menuFixo(menu, perfil) || !(perfilDosMenus && ocultos[perfilDosMenus]?.includes(menu.id)));
 }
 
 const CHAVE_CACHE = 'menus_ocultos_v1';
@@ -94,6 +95,10 @@ export function normalizarMenusOcultos(bruto: unknown): MenusOcultos {
   if (!bruto || typeof bruto !== 'object') return resultado;
   for (const [perfil, lista] of Object.entries(bruto as Record<string, unknown>)) {
     if (Array.isArray(lista)) resultado[perfil] = lista.filter((x): x is string => typeof x === 'string');
+  }
+  if (resultado.responsavel) {
+    resultado.usuario_pais = [...new Set([...(resultado.usuario_pais ?? []), ...resultado.responsavel])];
+    delete resultado.responsavel;
   }
   return resultado;
 }
@@ -137,7 +142,8 @@ export async function carregarMenusOcultos(clubeId: number | null | undefined): 
 }
 
 export async function salvarMenusOcultos(clubeId: number, ocultos: MenusOcultos): Promise<void> {
-  const { data, error } = await supabase.from('clubes').update({ menus_ocultos: ocultos }).eq('id', clubeId).select('id').single();
+  const paraGravar = ocultos.usuario_pais ? { ...ocultos, responsavel: ocultos.usuario_pais } : ocultos;
+  const { data, error } = await supabase.from('clubes').update({ menus_ocultos: paraGravar }).eq('id', clubeId).select('id').single();
   if (error) throw error;
   if (!data) throw new Error('O banco não confirmou a configuração dos menus.');
   await AsyncStorage.setItem(`${CHAVE_CACHE}_${clubeId}`, JSON.stringify(ocultos)).catch(() => {});

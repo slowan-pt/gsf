@@ -16,7 +16,8 @@ import {
 const mesmaLista = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 const PERFIS_MENUS = [
   { chave: 'admin_ti', rotulo: 'Admin TI' },
-  ...PERFIS_EDITAVEIS,
+  ...PERFIS_EDITAVEIS.filter((perfil) => perfil.chave !== 'responsavel')
+    .map((perfil) => perfil.chave === 'usuario_pais' ? { ...perfil, rotulo: 'Pais e responsáveis' } : perfil),
   { chave: 'usuario_associacao', rotulo: 'Associação' },
   { chave: 'usuario_aventureiro', rotulo: 'Aventureiro' },
 ];
