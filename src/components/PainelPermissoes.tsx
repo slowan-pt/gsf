@@ -24,6 +24,7 @@ export function PainelPermissoes() {
   const [aberto, setAberto] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState<string | null>(null);
+  const [largura, setLargura] = useState(0);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -111,25 +112,31 @@ export function PainelPermissoes() {
 
   const texto = { color: cores.texto };
   const suave = { color: cores.textoSecundario };
+  const colunasPerfis = Math.max(1, Math.min(4, Math.floor((largura + 10) / 225)));
+  const larguraInterna = largura - 30;
+  const colunasPermissoes = Math.max(1, Math.min(3, Math.floor((larguraInterna + 10) / 280)));
+  const larguraPerfil = colunasPerfis > 1 ? Math.floor((largura - 10 * (colunasPerfis - 1)) / colunasPerfis) : '100%' as const;
+  const larguraPermissao = colunasPermissoes > 1 ? Math.floor((larguraInterna - 10 * (colunasPermissoes - 1)) / colunasPermissoes) : '100%' as const;
 
   return (
     <View>
       {carregando ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={corIcone(cores)} />
       ) : (
-        <View style={s.conteudo}>
+        <View style={s.conteudo} onLayout={({ nativeEvent }) => setLargura(nativeEvent.layout.width)}>
           <Text style={[s.ajuda, suave]}>
             Marque o que cada perfil pode fazer. Cada permissão se divide em ações com caixa própria: dá para liberar uma e bloquear outra (ex.: a secretaria edita membros, mas não os exclui). Itens com “Banco” também são exigidos pelo servidor; os demais controlam só o que aparece no app.
             O Admin TI sempre tem acesso total.
           </Text>
 
+          <View style={s.grade}>
           {PERFIS_EDITAVEIS.map((perfil) => {
             const atuais = edicao[perfil.chave] ?? [];
             const alterado = !mesmoConjunto(atuais, salvas[perfil.chave] ?? []);
             const ehPadrao = mesmoConjunto(atuais, padraoDoPerfil(perfil.chave));
             const expandido = aberto === perfil.chave;
             return (
-              <View key={perfil.chave} style={[s.card, { backgroundColor: cores.cartao, borderColor: cores.borda }]}>
+              <View key={perfil.chave} style={[s.card, { width: expandido ? '100%' : larguraPerfil, backgroundColor: cores.cartao, borderColor: cores.borda }]}>
                 <TouchableOpacity style={s.cardTopo} activeOpacity={0.8} onPress={() => setAberto(expandido ? null : perfil.chave)}>
                   <View style={{ flex: 1 }}>
                     <Text style={[s.perfil, texto]}>{perfil.rotulo}</Text>
@@ -142,6 +149,7 @@ export function PainelPermissoes() {
 
                 {expandido && (
                   <View style={[s.corpo, { borderTopColor: cores.borda }]}>
+                    <View style={s.grade}>
                     {PERMISSOES_EDITAVEIS.map((p) => {
                       const travada = (PERMISSOES_TRAVADAS[perfil.chave] ?? []).includes(p.chave);
                       const acoes = p.subs.map((sub) => ({ ...sub, chaveCompleta: chaveSub(p.chave, sub.chave) as Permissao }));
@@ -149,7 +157,7 @@ export function PainelPermissoes() {
                       const marcada = acoes.length > 0 ? marcadas > 0 : atuais.includes(p.chave);
                       const parcial = acoes.length > 0 && marcadas > 0 && marcadas < acoes.length;
                       return (
-                        <View key={p.chave}>
+                        <View key={p.chave} style={[s.grupo, { width: larguraPermissao, borderBottomColor: cores.borda }]}>
                           <TouchableOpacity style={s.linha} activeOpacity={travada ? 1 : 0.7} onPress={() => alternar(perfil.chave, p.chave)}>
                             <Ionicons
                               name={parcial ? 'remove-circle' : marcada ? 'checkbox' : 'square-outline'} size={24}
@@ -187,6 +195,7 @@ export function PainelPermissoes() {
                         </View>
                       );
                     })}
+                    </View>
 
                     <View style={s.botoes}>
                       <TouchableOpacity
@@ -210,6 +219,7 @@ export function PainelPermissoes() {
               </View>
             );
           })}
+          </View>
         </View>
       )}
     </View>
@@ -218,6 +228,8 @@ export function PainelPermissoes() {
 
 const s = StyleSheet.create({
   conteudo: { gap: 10 },
+  grade: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  grupo: { borderBottomWidth: StyleSheet.hairlineWidth },
   ajuda: { fontSize: 12, lineHeight: 17, marginBottom: 4 },
   card: { borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
   cardTopo: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
