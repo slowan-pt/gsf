@@ -30,6 +30,7 @@ export function PainelMenusPerfil() {
   const [aberto, setAberto] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState<string | null>(null);
+  const [largura, setLargura] = useState(0);
 
   useFocusEffect(useCallback(() => {
     let ativo = true;
@@ -84,15 +85,21 @@ export function PainelMenusPerfil() {
 
   const texto = { color: cores.texto };
   const suave = { color: cores.textoSecundario };
+  const colunasPerfis = Math.max(1, Math.min(4, Math.floor((largura + 10) / 225)));
+  const larguraInterna = largura - 30;
+  const colunasMenus = Math.max(1, Math.min(4, Math.floor((larguraInterna + 10) / 160)));
+  const larguraPerfil = colunasPerfis > 1 ? Math.floor((largura - 10 * (colunasPerfis - 1)) / colunasPerfis) : '100%' as const;
+  const larguraMenu = colunasMenus > 1 ? Math.floor((larguraInterna - 10 * (colunasMenus - 1)) / colunasMenus) : '100%' as const;
 
   if (carregando) return <ActivityIndicator style={{ marginTop: 40 }} color={corIcone(cores)} />;
 
   return (
-    <View style={s.conteudo}>
+    <View style={s.conteudo} onLayout={({ nativeEvent }) => setLargura(nativeEvent.layout.width)}>
       <Text style={[s.ajuda, suave]}>
         Escolha quais menus permitidos para cada perfil aparecem no Início e na barra inferior deste clube. Para alterar as permissões do perfil, use a aba Permissões.
       </Text>
 
+      <View style={s.grade}>
       {PERFIS_MENUS.map((perfil) => {
         const ocultos = edicao[perfil.chave] ?? [];
         const permissoes = new Set(permissoesDoPerfil(perfil.chave));
@@ -100,7 +107,7 @@ export function PainelMenusPerfil() {
         const alterado = !mesmaLista(ocultos, salvos[perfil.chave] ?? []);
         const expandido = aberto === perfil.chave;
         return (
-          <View key={perfil.chave} style={[s.card, { backgroundColor: cores.cartao, borderColor: cores.borda }]}>
+          <View key={perfil.chave} style={[s.card, { width: expandido ? '100%' : larguraPerfil, backgroundColor: cores.cartao, borderColor: cores.borda }]}>
             <TouchableOpacity style={s.cardTopo} activeOpacity={0.8} onPress={() => setAberto(expandido ? null : perfil.chave)}>
               <View style={{ flex: 1 }}>
                 <Text style={[s.perfil, texto]}>{perfil.rotulo}</Text>
@@ -117,6 +124,7 @@ export function PainelMenusPerfil() {
                   <TouchableOpacity disabled={!!salvando} onPress={() => marcarTodos(perfil.chave, true)}><Text style={[s.atalho, { color: cores.acento }]}>Mostrar permitidos</Text></TouchableOpacity>
                   <TouchableOpacity disabled={!!salvando} onPress={() => marcarTodos(perfil.chave, false)}><Text style={[s.atalho, { color: cores.acento }]}>Ocultar opcionais</Text></TouchableOpacity>
                 </View>}
+                <View style={s.gradeMenus}>
                 {MENUS_CONFIGURAVEIS.map((m) => {
                   const permitido = menuPermitido(m, perfil.chave, permissoes);
                   const fixo = menuFixo(m, perfil.chave);
@@ -124,18 +132,21 @@ export function PainelMenusPerfil() {
                   const bloqueado = !permitido || fixo || !!salvando;
                   return (
                     <TouchableOpacity
-                      key={m.id} style={s.linha} activeOpacity={0.7}
+                      key={m.id} style={[s.linha, { width: larguraMenu }]} activeOpacity={0.7}
                       disabled={bloqueado}
                       onPress={() => alternar(perfil.chave, m.id)}
                       accessibilityRole="checkbox" accessibilityState={{ checked: visivel, disabled: bloqueado }}
                     >
                       <Ionicons name={!permitido ? 'lock-closed-outline' : visivel ? 'checkbox' : 'square-outline'} size={23} color={corIcone(cores)} />
                       <Ionicons name={m.icon as any} size={18} color={cores.textoSecundario} />
-                      <Text style={[s.rotulo, texto, !visivel && { opacity: 0.55 }]}>{m.label}</Text>
-                      {!permitido || fixo ? <Text style={suave}>{permitido ? 'Fixo' : 'Sem acesso'}</Text> : null}
+                      <View style={s.menuTexto}>
+                        <Text style={[s.rotulo, texto, !visivel && { opacity: 0.55 }]}>{m.label}</Text>
+                        {!permitido || fixo ? <Text style={[s.estadoMenu, suave]}>{permitido ? 'Fixo' : 'Sem acesso'}</Text> : null}
+                      </View>
                     </TouchableOpacity>
                   );
                 })}
+                </View>
                 {perfil.chave === 'admin_clube' ? <Text style={[s.ajuda, suave, { marginTop: 6 }]}>O menu Modelos nunca é escondido do Admin do clube.</Text> : null}
 
                 <TouchableOpacity
@@ -151,12 +162,15 @@ export function PainelMenusPerfil() {
           </View>
         );
       })}
+      </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
   conteudo: { gap: 10 },
+  grade: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', gap: 10 },
+  gradeMenus: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, paddingTop: 4 },
   ajuda: { fontSize: 12, lineHeight: 17, marginBottom: 4 },
   card: { borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
   cardTopo: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
@@ -165,8 +179,10 @@ const s = StyleSheet.create({
   corpo: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingBottom: 14 },
   atalhos: { flexDirection: 'row', gap: 18, paddingVertical: 10 },
   atalho: { fontSize: 13, fontWeight: '800' },
-  linha: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9 },
-  rotulo: { flex: 1, fontSize: 14, fontWeight: '700' },
+  linha: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingVertical: 5 },
+  menuTexto: { flex: 1, minWidth: 0 },
+  rotulo: { fontSize: 14, fontWeight: '700' },
+  estadoMenu: { fontSize: 11 },
   botaoSalvar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#7c39e7', borderRadius: 22, padding: 12, marginTop: 10 },
   botaoSalvarTexto: { color: '#fff', fontWeight: '800' },
 });
