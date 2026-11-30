@@ -15,6 +15,7 @@ import { getDB } from '../src/lib/database';
 import NetInfo from '@react-native-community/netinfo';
 import { agendarEnvioFila, puxarDeSupabase, sincronizarTudo } from '../src/lib/sync';
 import { carregarMatrizPermissoes } from '../src/lib/permissoesRemotas';
+import { carregarMenusOcultos } from '../src/lib/menusPerfil';
 import {
   baixarTudo, cargaEstaRodando, ETAPAS_CARGA, marcarCargaSemPendencias, marcarTelaCargaExibida,
   primeiraCargaConcluida, telaCargaJaExibida, temCargaPendente,
@@ -73,6 +74,9 @@ export default function RootLayout() {
   const carregarUsuario = useAuthStore((s) => s.carregarUsuario);
   const usuario = useAuthStore((s) => s.usuario);
   const clubeAvisosId = useContextoStore((s) => s.contextoAtivo?.clube_id);
+  useEffect(() => {
+    if (clubeAvisosId) void carregarMenusOcultos(clubeAvisosId);
+  }, [clubeAvisosId]);
   const carregarContextos = useContextoStore((s) => s.carregarContextos);
   const notifListener = useRef<Notifications.EventSubscription | null>(null);
   const responseListener = useRef<Notifications.EventSubscription | null>(null);

@@ -16,8 +16,8 @@ import { usePontuacaoStore } from '../../src/stores/pontuacaoStore';
 import { puxarDeSupabase, sincronizarTudo } from '../../src/lib/sync';
 import { getDB } from '../../src/lib/database';
 import { popularBancoDeDados } from '../../src/lib/seed_local';
-import { usePermissoes } from '../../src/lib/permissoes';
-import { useMenusOcultosStore, useCarregarMenusOcultos } from '../../src/lib/menusPerfil';
+import { permissoesDoPerfil, usePermissoes } from '../../src/lib/permissoes';
+import { MENUS_CONFIGURAVEIS, menuVisivel, useMenusOcultosDoClube, useCarregarMenusOcultos, type ShortcutDef } from '../../src/lib/menusPerfil';
 import { getClubeAtivoId } from '../../src/lib/contextoAtual';
 import { supabase } from '../../src/lib/supabase';
 import { format } from 'date-fns';
@@ -178,44 +178,6 @@ function respostaContaComoPendente(
 }
 
 /* ─── Definição dos atalhos ─────────────────────────────────────── */
-interface ShortcutDef {
-  id: string;
-  icon: string;
-  label: string;
-  route: string;
-  adminOnly: boolean;
-  acesso?: 'pontuacao' | 'unidades' | 'membros' | 'relatorios' | 'mensagens' | 'admin_clube' | 'admin_ti' | 'perfis_externos' | 'patrimonio';
-}
-
-const ALL_SHORTCUTS: ShortcutDef[] = [
-  { id: 'ranking',    icon: 'trophy',              label: 'Ranking',   route: '/(tabs)/ranking',              adminOnly: false },
-  { id: 'membros',    icon: 'people',              label: 'Membros',   route: '/(tabs)/membros',              adminOnly: false },
-  { id: 'agenda',     icon: 'calendar',            label: 'Agenda',    route: '/(tabs)/calendario',           adminOnly: false },
-  { id: 'pontuacao',  icon: 'checkmark-circle',    label: 'Pontuação', route: '/(tabs)/pontuacao',            adminOnly: true, acesso: 'pontuacao' },
-  { id: 'unidades',   icon: 'flag',                label: 'Unidades',  route: '/(tabs)/unidades',             adminOnly: true, acesso: 'unidades' },
-  { id: 'importar',   icon: 'cloud-upload-outline', label: 'Importar', route: '/importar',                    adminOnly: true, acesso: 'membros' },
-  { id: 'relatorios', icon: 'bar-chart',           label: 'Relatórios', route: '/relatorios',                  adminOnly: true, acesso: 'relatorios' },
-  { id: 'preCadastros', icon: 'person-add',         label: 'Pré-cadastros', route: '/admin/pre-cadastros',      adminOnly: true, acesso: 'membros' },
-  { id: 'aparencia',  icon: 'color-palette',       label: 'Aparência', route: '/admin/aparencia',             adminOnly: false },
-  { id: 'modelos',    icon: 'options',             label: 'Modelos',   route: '/admin/modelos',               adminOnly: true, acesso: 'admin_clube' },
-  { id: 'clubes',     icon: 'business',            label: 'Clubes',    route: '/admin/clubes',                adminOnly: true, acesso: 'admin_ti' },
-  { id: 'classificacao', icon: 'star-outline',     label: 'Classificação', route: '/admin/classificacao',      adminOnly: true, acesso: 'admin_clube' },
-  { id: 'rankingClubes', icon: 'ribbon',           label: 'Ranking do Campo', route: '/admin/ranking-clubes',     adminOnly: true, acesso: 'admin_clube' },
-  { id: 'auditoria',  icon: 'shield-checkmark',    label: 'Auditoria', route: '/admin/auditoria',             adminOnly: true, acesso: 'admin_clube' },
-  { id: 'lgpd',       icon: 'document-text',       label: 'LGPD',      route: '/admin/lgpd',                  adminOnly: true, acesso: 'admin_clube' },
-  { id: 'patrimonio', icon: 'cube',                label: 'Patrimônio', route: '/patrimonio',                 adminOnly: true, acesso: 'patrimonio' },
-  { id: 'avisos',     icon: 'notifications',       label: 'Avisos',    route: '/mensagens',                   adminOnly: false },
-  { id: 'mensagens',  icon: 'megaphone',           label: 'Mensagens', route: '/admin/mensagens',             adminOnly: true, acesso: 'mensagens' },
-  { id: 'atividades',     icon: 'clipboard',           label: 'Atividades',    route: '/(tabs)/atividades',       adminOnly: false },
-  { id: 'classeBiblica', icon: 'book',               label: 'Classe Bíblica', route: '/classe-biblica',         adminOnly: false },
-  { id: 'anoBiblico',    icon: 'book-outline',       label: 'Ano Bíblico', route: '/ano-biblico',              adminOnly: false },
-  { id: 'classes',       icon: 'ribbon',             label: 'Classes',       route: '/classes',                 adminOnly: false },
-  { id: 'especialidades', icon: 'medal',             label: 'Especialidades', route: '/especialidades',         adminOnly: false },
-  { id: 'perfisExternos', icon: 'shield-checkmark',  label: 'Perfis externos', route: '/admin/perfis-externos',  adminOnly: true, acesso: 'perfis_externos' },
-  { id: 'aprovacoes',    icon: 'checkmark-done-circle', label: 'Aprovações', route: '/admin/aprovacoes',      adminOnly: true },
-  { id: 'perfil',        icon: 'person-circle',      label: 'Perfil',        route: '/perfil',                  adminOnly: false },
-];
-
 function ordenarAtalhosPorNome(atalhos: ShortcutDef[]) {
   return [...atalhos].sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
 }
@@ -273,14 +235,7 @@ export default function DashboardScreen() {
     'gerenciar_pontuacao',
     'gerenciar_atividades',
   ]);
-  const isAdminTi = permissoes.pode('gerenciar_clubes');
   const podeVerAprovacoes = permissoes.temPerfil(['admin_ti', 'admin_clube', 'admin_geral', 'admin_total', 'usuario_secretaria', 'usuario_regional']);
-  const podeVerMenuAdminClube = permissoes.temPerfil(['admin_ti', 'admin_clube']);
-  const contextosMesmoClube = useMemo(
-    () => contextos.filter((c) => Number(c.clube_id) === Number(contextoAtivo?.clube_id)),
-    [contextos, contextoAtivo?.clube_id]
-  );
-  const ehResponsavelPuroNoClube = contextosMesmoClube.length > 0 && contextosMesmoClube.every((c) => c.tipo === 'responsavel');
   // Cor de cabeçalho compartilhada com todas as telas (ver aparenciaStore) —
   // antes era calculada só aqui, então só a Início acompanhava a
   // personalização e o cabeçalho mudava de tom ao trocar de tela.
@@ -299,12 +254,8 @@ export default function DashboardScreen() {
       .sort((a, b) => Number(a.diasSemana) - Number(b.diasSemana) || a.nome.localeCompare(b.nome, 'pt-BR'))
   ), [desbravadores]);
 
-  // O Regional acompanha apenas classes/especialidades dos clubes vinculados.
-  const ehRegional = permissoes.temPerfil(['usuario_regional']);
-  const ehAssociacao = permissoes.temPerfil(['usuario_associacao']);
-
   // Atalhos filtrados e ordenados
-  const menusOcultos = useMenusOcultosStore((s) => s.ocultos);
+  const menusOcultos = useMenusOcultosDoClube(contextoAtivo?.clube_id);
   useCarregarMenusOcultos(contextoAtivo?.clube_id);
   const perfilAtual = permissoes.perfil;
   const podeVerAntecedentes = perfilAtual === 'admin_clube' || perfilAtual === 'usuario_secretaria';
@@ -313,26 +264,8 @@ export default function DashboardScreen() {
     clubeId: number;
     membros: { membro_id: number; nome: string; vence_em: string | null }[];
   } | null>(null);
-  const ocultosDoPerfil = perfilAtual && perfilAtual !== 'admin_ti' ? (menusOcultos[perfilAtual] ?? []) : [];
-  const shortcuts = ALL_SHORTCUTS.filter((s) => {
-    // Menus que o admin do clube escondeu para este perfil (Modelos → Menus por perfil).
-    if (ocultosDoPerfil.includes(s.id) && s.id !== 'perfil') return false;
-    if (ehRegional) return s.id === 'classes' || s.id === 'perfil' || s.id === 'aprovacoes';
-    if (ehAssociacao) return s.id === 'perfisExternos' || s.id === 'perfil';
-    if (!s.adminOnly) return true;
-    if (ehResponsavelPuroNoClube) return false;
-    if (s.acesso === 'perfis_externos') return isAdminTi || ehAssociacao;
-    if (s.acesso === 'admin_ti') return isAdminTi;
-    if (s.acesso === 'admin_clube') return podeVerMenuAdminClube;
-    if (s.acesso === 'pontuacao') return permissoes.pode('gerenciar_pontuacao.lancar');
-    if (s.acesso === 'unidades') return permissoes.pode('gerenciar_unidades');
-    if (s.acesso === 'membros') return permissoes.pode('gerenciar_membros');
-    if (s.acesso === 'relatorios') return permissoes.pode('ver_relatorios');
-    if (s.acesso === 'mensagens') return permissoes.pode('enviar_mensagens');
-    if (s.acesso === 'patrimonio') return permissoes.pode('gerenciar_patrimonio.ver');
-    if (s.id === 'aprovacoes') return podeVerAprovacoes;
-    return isAdmin;
-  });
+  const permissoesAtivas = new Set(perfilAtual ? permissoesDoPerfil(perfilAtual) : []);
+  const shortcuts = MENUS_CONFIGURAVEIS.filter((menu) => menuVisivel(menu, perfilAtual, permissoesAtivas, menusOcultos));
   const atalhosVisiveisKey = shortcuts.map((s) => s.id).join('|');
   const [ordem, setOrdem] = useState<string[]>(() => ordenarAtalhosPorNome(shortcuts).map((s) => s.id));
   const [reordenando, setReordenando] = useState(false);

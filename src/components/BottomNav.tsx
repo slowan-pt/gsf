@@ -3,7 +3,8 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { usePermissoes } from '../lib/permissoes';
+import { permissoesDoPerfil, usePermissoes } from '../lib/permissoes';
+import { MENUS_CONFIGURAVEIS, menuVisivel, useMenusOcultosDoClube } from '../lib/menusPerfil';
 import { useAuthStore } from '../stores/authStore';
 import { confirmar } from '../stores/avisoStore';
 import { useCores } from '../stores/temaStore';
@@ -55,15 +56,13 @@ export function BottomNav({ onNavigate }: BottomNavProps) {
   const pendentes = useAprovacoesContador((s) => s.total);
   const definirPendentes = useAprovacoesContador((s) => s.definir);
   const [larguraBarra, setLarguraBarra] = useState(0);
-  const tabs: readonly { id: string; path: string; label: string; icon: string; iconActive: string }[] = ehRegional
-    ? TABS_REGIONAL
-    : ehAssociacao
-      ? TABS_ASSOCIACAO
-      : TABS.filter((tab) => {
-          // Pontuação reúne Membros, Unidades e Pontos Extras: aparece para quem lança ou lança extras.
-          if (tab.id === 'pontuacao') return permissoes.podeAlguma(['gerenciar_pontuacao.lancar', 'gerenciar_pontuacao.extras']);
-          return !('permissao' in tab) || permissoes.pode((tab as any).permissao);
-        });
+  const ocultos = useMenusOcultosDoClube(permissoes.contextoAtivo?.clube_id);
+  const perfil = permissoes.perfil;
+  const permissoesAtivas = new Set(perfil ? permissoesDoPerfil(perfil) : []);
+  const tabs = (ehRegional ? TABS_REGIONAL : ehAssociacao ? TABS_ASSOCIACAO : TABS).filter((tab) => {
+    const menu = MENUS_CONFIGURAVEIS.find((item) => item.id === tab.id);
+    return !menu || menuVisivel(menu, perfil, permissoesAtivas, ocultos);
+  });
 
   // Regional: quantas classes esperam a aprovação dele. Atualiza a cada troca de tela; a tela de
   // Aprovações também atualiza o número depois de cada aprovação ou recusa.

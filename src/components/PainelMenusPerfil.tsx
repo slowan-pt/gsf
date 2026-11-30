@@ -8,11 +8,18 @@ import { avisar } from '../stores/avisoStore';
 import { registrarAuditoria } from '../lib/auditoria';
 import { getClubeAtivoId } from '../lib/contextoAtual';
 import { PERFIS_EDITAVEIS } from '../lib/permissoesRemotas';
+import { permissoesDoPerfil } from '../lib/permissoes';
 import {
-  MENUS_CONFIGURAVEIS, MENUS_TRAVADOS_ADMIN_CLUBE, carregarMenusOcultos, salvarMenusOcultos, type MenusOcultos,
+  MENUS_CONFIGURAVEIS, menuFixo, menuPermitido, menuVisivel, carregarMenusOcultos, salvarMenusOcultos, type MenusOcultos,
 } from '../lib/menusPerfil';
 
 const mesmaLista = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+const PERFIS_MENUS = [
+  { chave: 'admin_ti', rotulo: 'Admin TI' },
+  ...PERFIS_EDITAVEIS,
+  { chave: 'usuario_associacao', rotulo: 'Associação' },
+  { chave: 'usuario_aventureiro', rotulo: 'Aventureiro' },
+];
 
 /** Admin do clube: escolhe quais menus da Início cada tipo de perfil enxerga. */
 export function PainelMenusPerfil() {
@@ -45,10 +52,13 @@ export function PainelMenusPerfil() {
   }
 
   function marcarTodos(perfil: string, visivel: boolean) {
-    setEdicao((atual) => ({
-      ...atual,
-      [perfil]: visivel ? [] : MENUS_CONFIGURAVEIS.map((m) => m.id),
-    }));
+    const permissoes = new Set(permissoesDoPerfil(perfil));
+    const alteraveis = new Set(MENUS_CONFIGURAVEIS
+      .filter((menu) => menuPermitido(menu, perfil, permissoes) && !menuFixo(menu, perfil)).map((menu) => menu.id));
+    setEdicao((atual) => {
+      const mantidos = (atual[perfil] ?? []).filter((id) => !alteraveis.has(id));
+      return { ...atual, [perfil]: visivel ? mantidos : [...mantidos, ...alteraveis] };
+    });
   }
 
   async function salvar(perfil: string, rotulo: string) {
@@ -80,11 +90,13 @@ export function PainelMenusPerfil() {
   return (
     <View style={s.conteudo}>
       <Text style={[s.ajuda, suave]}>
-        Marque os menus que cada tipo de perfil vê na tela Início. Desmarcar esconde o menu só para aquele perfil (ex.: tirar Aparência dos Desbravadores). O Admin TI sempre vê tudo. Esconder um menu não muda as permissões do perfil.
+        Escolha quais menus permitidos para cada perfil aparecem no Início e na barra inferior deste clube. Para alterar as permissões do perfil, use a aba Permissões.
       </Text>
 
-      {PERFIS_EDITAVEIS.map((perfil) => {
+      {PERFIS_MENUS.map((perfil) => {
         const ocultos = edicao[perfil.chave] ?? [];
+        const permissoes = new Set(permissoesDoPerfil(perfil.chave));
+        const visiveis = MENUS_CONFIGURAVEIS.filter((menu) => menuVisivel(menu, perfil.chave, permissoes, edicao)).length;
         const alterado = !mesmaLista(ocultos, salvos[perfil.chave] ?? []);
         const expandido = aberto === perfil.chave;
         return (
@@ -93,7 +105,7 @@ export function PainelMenusPerfil() {
               <View style={{ flex: 1 }}>
                 <Text style={[s.perfil, texto]}>{perfil.rotulo}</Text>
                 <Text style={[s.sub, suave]}>
-                  {ocultos.length === 0 ? 'Vê todos os menus' : `${ocultos.length} ${ocultos.length === 1 ? 'menu oculto' : 'menus ocultos'}`}{alterado ? ' · não salvo' : ''}
+                  {visiveis} {visiveis === 1 ? 'menu visível' : 'menus visíveis'}{alterado ? ' · não salvo' : ''}
                 </Text>
               </View>
               <Ionicons name={expandido ? 'chevron-up' : 'chevron-down'} size={20} color={cores.textoSecundario} />
@@ -101,21 +113,26 @@ export function PainelMenusPerfil() {
 
             {expandido && (
               <View style={[s.corpo, { borderTopColor: cores.borda }]}>
-                <View style={s.atalhos}>
-                  <TouchableOpacity onPress={() => marcarTodos(perfil.chave, true)}><Text style={[s.atalho, { color: cores.acento }]}>Mostrar todos</Text></TouchableOpacity>
-                  <TouchableOpacity onPress={() => marcarTodos(perfil.chave, false)}><Text style={[s.atalho, { color: cores.acento }]}>Ocultar todos</Text></TouchableOpacity>
-                </View>
+                {perfil.chave !== 'admin_ti' && <View style={s.atalhos}>
+                  <TouchableOpacity disabled={!!salvando} onPress={() => marcarTodos(perfil.chave, true)}><Text style={[s.atalho, { color: cores.acento }]}>Mostrar permitidos</Text></TouchableOpacity>
+                  <TouchableOpacity disabled={!!salvando} onPress={() => marcarTodos(perfil.chave, false)}><Text style={[s.atalho, { color: cores.acento }]}>Ocultar opcionais</Text></TouchableOpacity>
+                </View>}
                 {MENUS_CONFIGURAVEIS.map((m) => {
-                  const visivel = !ocultos.includes(m.id);
+                  const permitido = menuPermitido(m, perfil.chave, permissoes);
+                  const fixo = menuFixo(m, perfil.chave);
+                  const visivel = menuVisivel(m, perfil.chave, permissoes, edicao);
+                  const bloqueado = !permitido || fixo || !!salvando;
                   return (
                     <TouchableOpacity
                       key={m.id} style={s.linha} activeOpacity={0.7}
+                      disabled={bloqueado}
                       onPress={() => alternar(perfil.chave, m.id)}
-                      accessibilityRole="checkbox" accessibilityState={{ checked: visivel }}
+                      accessibilityRole="checkbox" accessibilityState={{ checked: visivel, disabled: bloqueado }}
                     >
-                      <Ionicons name={visivel ? 'checkbox' : 'square-outline'} size={23} color={corIcone(cores)} />
-                      <Ionicons name={m.icone as any} size={18} color={cores.textoSecundario} />
-                      <Text style={[s.rotulo, texto, !visivel && { opacity: 0.55 }]}>{m.rotulo}</Text>
+                      <Ionicons name={!permitido ? 'lock-closed-outline' : visivel ? 'checkbox' : 'square-outline'} size={23} color={corIcone(cores)} />
+                      <Ionicons name={m.icon as any} size={18} color={cores.textoSecundario} />
+                      <Text style={[s.rotulo, texto, !visivel && { opacity: 0.55 }]}>{m.label}</Text>
+                      {!permitido || fixo ? <Text style={suave}>{permitido ? 'Fixo' : 'Sem acesso'}</Text> : null}
                     </TouchableOpacity>
                   );
                 })}
@@ -123,7 +140,7 @@ export function PainelMenusPerfil() {
 
                 <TouchableOpacity
                   style={[s.botaoSalvar, (!alterado || salvando === perfil.chave) && { opacity: 0.5 }]}
-                  disabled={!alterado || salvando === perfil.chave}
+                  disabled={!alterado || !!salvando}
                   onPress={() => salvar(perfil.chave, perfil.rotulo)}
                 >
                   {salvando === perfil.chave ? <ActivityIndicator color="#fff" /> : <Ionicons name="save-outline" size={18} color="#fff" />}
